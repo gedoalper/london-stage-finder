@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>London Stage Finder</title>
+<style>
+body { margin: 0; } [hidden] { display: none !important; } img { max-width: 100%; }
+/* Layout: a playbill masthead, one sticky filter rail, a list of venue rows; detail opens as a side sheet (full screen on phones). */
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --ink: #1b2130; --muted: #5d6576; --line: #dfe2e8;
+  --accent: #a3214f; --accent-soft: #f6e3ea; --amber: #9a5b00; --amber-soft: #fbf0dc;
+  --ok: #1d6b45; --ok-soft: #e1f1e8; --bad: #9b2c2c; --bad-soft: #f8e4e4; --chip: #eceef3;
+  --display: "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --shadow: 0 10px 40px rgba(20, 24, 36, .18);
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12151c; --surface: #1a1e27; --ink: #e8eaf0; --muted: #9aa2b3; --line: #2c3240;
+  --accent: #ec7aa3; --accent-soft: #3a1e2a; --amber: #f0b45a; --amber-soft: #352a17;
+  --ok: #6fcf9d; --ok-soft: #173326; --bad: #f08a8a; --bad-soft: #3a1c1c; --chip: #262b36;
+  --shadow: 0 10px 40px rgba(0, 0, 0, .5); color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #12151c; --surface: #1a1e27; --ink: #e8eaf0; --muted: #9aa2b3; --line: #2c3240;
+  --accent: #ec7aa3; --accent-soft: #3a1e2a; --amber: #f0b45a; --amber-soft: #352a17;
+  --ok: #6fcf9d; --ok-soft: #173326; --bad: #f08a8a; --bad-soft: #3a1c1c; --chip: #262b36;
+  --shadow: 0 10px 40px rgba(0, 0, 0, .5); color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.5; }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, .row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+header.mast { border-bottom: 3px double var(--line); }
+header.mast .wrap { padding-block: 28px 18px; display: flex; flex-wrap: wrap; gap: 12px 32px; align-items: end; justify-content: space-between; }
+h1 { font-family: var(--display); font-weight: 700; font-size: clamp(2.2rem, 6vw, 3.4rem); line-height: .95; letter-spacing: .01em; margin: 0; text-transform: uppercase; text-wrap: balance; }
+h1 span { color: var(--accent); }
+.kicker { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.stat b { display: block; font-family: var(--display); font-size: 1.9rem; font-weight: 600; line-height: 1; }
+.stat small { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+
+nav.tabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+nav.tabs .wrap { display: flex; gap: 4px; padding-block: 0; }
+nav.tabs a { font-family: var(--display); font-size: 1.15rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; text-decoration: none; color: var(--muted); padding: 12px 14px 10px; border-bottom: 3px solid transparent; }
+nav.tabs a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
+nav.tabs .count { font-family: var(--mono); font-size: 12px; margin-left: 6px; }
+
+.layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px; padding-block: 22px 60px; }
+@media (max-width: 820px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+aside.filters { display: grid; gap: 14px; align-content: start; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 60px); }
+@media (max-width: 820px) { aside.filters { position: static; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } aside.filters .full { grid-column: 1 / -1; } }
+label.f { display: grid; gap: 4px; font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+input[type=search], select { width: 100%; font: inherit; font-family: var(--body); font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; text-transform: none; letter-spacing: 0; }
+.checks { display: grid; gap: 6px; font-size: 14px; }
+.checks label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.checks input { accent-color: var(--accent); width: 16px; height: 16px; }
+button.reset { font: inherit; font-size: 13px; background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+button.reset:hover { color: var(--ink); border-color: var(--muted); }
+
+.toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; margin-bottom: 10px; }
+.toolbar p { margin: 0; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.toolbar select { width: auto; }
+
+.list { display: grid; border-top: 1px solid var(--line); }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 120px; gap: 6px 16px; align-items: center; padding: 12px 6px; border-bottom: 1px solid var(--line); cursor: pointer; background: none; border-left: 0; border-right: 0; border-top: 0; text-align: left; font: inherit; color: inherit; width: 100%; }
+.row:hover { background: var(--surface); }
+.row .name { font-weight: 600; font-size: 15.5px; }
+.row .sub { color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.row .seats { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; font-size: 14px; }
+.row .seats small { display: block; color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; }
+.row .flags { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 560px) { .row { grid-template-columns: minmax(0, 1fr) auto; } .row .flags { grid-column: 1 / -1; justify-content: flex-start; } }
+.chip { font-family: var(--mono); font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; background: var(--chip); color: var(--muted); white-space: nowrap; }
+.chip.hire { background: var(--ok-soft); color: var(--ok); }
+.chip.tech { background: var(--accent-soft); color: var(--accent); }
+.chip.call { background: var(--amber-soft); color: var(--amber); }
+.chip.warn { background: var(--amber-soft); color: var(--amber); }
+.chip.closed { background: var(--bad-soft); color: var(--bad); }
+.more { margin: 16px 0; font: inherit; font-weight: 500; background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 6px; padding: 10px 16px; cursor: pointer; }
+.empty { padding: 30px 6px; color: var(--muted); }
+
+/* Detail sheet */
+.scrim { position: fixed; inset: 0; background: rgba(10, 12, 18, .35); z-index: 20; }
+.sheet { position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 100%); background: var(--surface); box-shadow: var(--shadow); z-index: 21; overflow-y: auto; padding: calc(env(safe-area-inset-top, 0px) + 22px) max(22px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 40px) 22px; }
+.sheet h2 { font-family: var(--display); font-size: 2.2rem; line-height: 1; margin: 6px 0 10px; text-transform: uppercase; text-wrap: balance; }
+.sheet .close { position: sticky; top: 0; float: right; font: inherit; font-size: 13px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; cursor: pointer; color: var(--ink); }
+.sheet .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.sheet h3 { font-family: var(--mono); font-size: 11.5px; font-weight: 500; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 6px; margin: 24px 0 4px; }
+.fact { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 2px 14px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+@media (max-width: 520px) { .fact { grid-template-columns: minmax(0, 1fr); } }
+.fact dt { color: var(--muted); font-size: 13px; }
+.fact dd { margin: 0; overflow-wrap: anywhere; }
+.fact .src { display: block; font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 2px; }
+.fact .src a { color: var(--muted); }
+.fact .low { color: var(--amber); }
+.copy { font: inherit; font-size: 11px; margin-left: 6px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
+.notes { font-size: 13.5px; color: var(--muted); background: var(--bg); border-radius: 6px; padding: 10px 12px; margin-top: 8px; overflow-wrap: anywhere; }
+.missing { font-size: 13px; color: var(--muted); }
+
+/* Calls */
+.calls { display: grid; gap: 0; border-top: 1px solid var(--line); }
+.call { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 4px 18px; padding: 14px 4px; border-bottom: 1px solid var(--line); }
+@media (max-width: 560px) { .call { grid-template-columns: minmax(0, 1fr); } }
+.call .when { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 13px; }
+.call .when b { display: block; font-family: var(--display); font-size: 1.4rem; font-weight: 600; line-height: 1.05; }
+.call.past { opacity: .55; }
+.call .t { font-weight: 600; }
+.call .v { color: var(--muted); font-size: 13.5px; }
+.call .v button { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+/* Team layer: shortlist and shared notes */
+.chip.star { background: var(--accent); color: var(--surface); }
+.team { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 6px 0 4px; display: grid; gap: 10px; }
+.team-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+.team-head p { margin: 0; font-size: 13px; color: var(--muted); }
+.btn { font: inherit; font-size: 13.5px; font-weight: 500; border-radius: 6px; padding: 7px 12px; cursor: pointer; border: 1px solid var(--accent); background: var(--surface); color: var(--accent); }
+.btn.on { background: var(--accent); color: var(--surface); }
+.btn:disabled { opacity: .5; cursor: default; }
+.note { display: grid; gap: 2px; padding: 8px 0; border-top: 1px dashed var(--line); }
+.note .who { font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.note .who img { width: 18px; height: 18px; border-radius: 50%; }
+.note .txt { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.note .del { font: inherit; font-size: 11.5px; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.team textarea { width: 100%; min-height: 70px; resize: vertical; font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+.team .row2 { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.team .hint { font-size: 12.5px; color: var(--muted); margin: 0; }
+.teambar { font-size: 13px; color: var(--muted); }
+footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+footer .wrap { padding-block: 18px 30px; }
+@media (prefers-reduced-motion: no-preference) { .sheet { animation: slide .18s ease-out; } @keyframes slide { from { transform: translateX(24px); opacity: .6; } } }
+</style>
+
+</head><body>
+<header class="mast"><div class="wrap">
+  <div>
+    <p class="kicker">Venue database for theatre makers</p>
+    <h1>London <span>Stage</span> Finder</h1>
+  </div>
+  <div class="stats" id="stats">
+    <div class="stat"><b>511</b><small>venues</small></div>
+    <div class="stat"><b>428</b><small>open now</small></div>
+    <div class="stat"><b>7,765</b><small>sourced facts</small></div>
+    <div class="stat"><b>30</b><small>open calls</small></div>
+  </div>
+</div></header>
+
+<nav class="tabs" aria-label="Sections"><div class="wrap">
+  <a href="#venues" id="tab-venues" aria-current="page">Venues<span class="count" id="c-venues"></span></a>
+  <a href="#calls" id="tab-calls">Open calls<span class="count" id="c-calls"></span></a>
+</div></nav>
+
+<main>
+<section id="view-venues" class="wrap layout">
+  <aside class="filters" aria-label="Filters">
+    <label class="f full">Search<input type="search" id="q" placeholder="Name, street, borough, email"></label>
+    <label class="f">Size
+      <select id="size"><option value="">Any size</option><option value="small">Small, 100 seats or fewer</option><option value="mid">Mid, 101 to 400</option><option value="large">Large, over 400</option><option value="none">Seats not known</option></select></label>
+    <label class="f">Kind of venue
+      <select id="type"><option value="">Any kind</option></select></label>
+    <label class="f">Borough
+      <select id="borough"><option value="">Any borough</option></select></label>
+    <label class="f">Ring
+      <select id="ring"><option value="">All rings</option><option value="1">1: programmed theatres</option><option value="2">2: hire spaces and arts centres</option><option value="3">3: found and occasional spaces</option></select></label>
+    <label class="f">Status
+      <select id="status"><option value="open">Open</option><option value="">Any status</option><option value="unknown">Unknown</option><option value="temporarily_closed">Temporarily closed</option><option value="planned">Planned</option><option value="closed">Closed</option></select></label>
+    <div class="checks full">
+      <label><input type="checkbox" id="hire"> Can be hired</label>
+      <label><input type="checkbox" id="tech"> Has tech info</label>
+      <label><input type="checkbox" id="email"> Has an email</label>
+      <label><input type="checkbox" id="calls"> Has an open call</label>
+      <label><input type="checkbox" id="short"> On the team shortlist</label>
+      <label><input type="checkbox" id="noted"> Has team notes</label>
+    </div>
+    <p class="teambar full" id="teambar">Loading team notes…</p>
+    <div class="full"><button class="reset" id="reset" type="button">Clear filters</button></div>
+  </aside>
+  <div style="min-width:0">
+    <div class="toolbar">
+      <p id="count">Loading venues…</p>
+      <label class="f" style="grid-auto-flow:column;align-items:center;gap:8px">Sort
+        <select id="sort"><option value="name">Name</option><option value="seats-asc">Seats, fewest first</option><option value="seats-desc">Seats, most first</option><option value="borough">Borough</option></select></label>
+    </div>
+    <div class="list" id="list"></div>
+    <button class="more" id="more" type="button" hidden>Show more</button>
+  </div>
+</section>
+
+<section id="view-calls" class="wrap" hidden style="padding-block:22px 60px">
+  <div class="toolbar">
+    <p id="calls-count"></p>
+    <div class="checks"><label><input type="checkbox" id="showpast"> Show closed calls</label></div>
+  </div>
+  <div class="calls" id="calllist"></div>
+</section>
+</main>
+
+<footer><div class="wrap">
+  Every fact links to the public page it came from and shows the date it was checked. Facts marked "low confidence" come from third-party or old pages; check them before you rely on them.
+  <span id="exported"></span>
+</div></footer>
+
+<div class="scrim" id="scrim" hidden></div>
+<article class="sheet" id="sheet" hidden aria-modal="true" role="dialog" aria-labelledby="sheet-title"></article>
+
+<script>
+const LABELS = {
+  address: "Address", postcode: "Postcode", borough: "Borough", nearest_station: "Nearest station", capacity_seats: "Seats",
+  spaces: "Spaces", operator_org: "Run by", charity_or_company_number: "Charity or company no.",
+  website: "Website", email_general: "General email", phone: "Phone", email_programming: "Programming email", email_hire: "Hire email",
+  contact_page_url: "Contact page", instagram: "Instagram", x_twitter: "X", facebook: "Facebook", tiktok: "TikTok", youtube: "YouTube",
+  linkedin: "LinkedIn", mailing_list_url: "Mailing list",
+  stage_type: "Stage", stage_width_m: "Stage width (m)", stage_depth_m: "Stage depth (m)", height_to_grid_m: "Height to grid (m)",
+  lighting_summary: "Lighting", sound_summary: "Sound", tech_spec_url: "Tech spec", access_summary: "Access", get_in: "Get-in",
+  hire_available: "Hire", hire_model: "Hire model", hire_price_text: "Hire price", hire_page_url: "Hire page", typical_run_length: "Typical run",
+  programme_focus: "Programme", how_to_pitch: "How to pitch", opportunities_url: "Opportunities page", pitch_windows: "Pitch windows"
+};
+const GROUPS = [
+  ["Programme and pitching", ["programme_focus", "how_to_pitch", "pitch_windows", "opportunities_url"]],
+  ["Hire", ["hire_available", "hire_model", "hire_price_text", "typical_run_length", "hire_page_url"]],
+  ["Contact", ["website", "email_general", "email_programming", "email_hire", "phone", "contact_page_url", "mailing_list_url"]],
+  ["Social", ["instagram", "x_twitter", "facebook", "tiktok", "youtube", "linkedin"]],
+  ["Stage and tech", ["stage_type", "stage_width_m", "stage_depth_m", "height_to_grid_m", "lighting_summary", "sound_summary", "get_in", "tech_spec_url"]],
+  ["Place and access", ["capacity_seats", "address", "postcode", "borough", "nearest_station", "spaces", "access_summary", "operator_org", "charity_or_company_number"]]
+];
+const TECH = ["stage_type", "stage_width_m", "stage_depth_m", "height_to_grid_m", "lighting_summary", "sound_summary", "tech_spec_url", "get_in"];
+const TYPE_NAMES = { west_end: "West End", off_west_end: "Off-West End", fringe: "Fringe", pub_theatre: "Pub theatre", arts_centre: "Arts centre",
+  studio: "Studio", hire_space: "Hire space", found_space: "Found space", other: "Other" };
+const STATUS_NAMES = { open: "Open", closed: "Closed", temporarily_closed: "Temporarily closed", planned: "Planned", unknown: "Status unknown" };
+const SIZE_NAMES = { small: "Small", mid: "Mid", large: "Large" };
+
+let VENUES = [], CALLS = [], BYID = {}, CALLS_BY_VENUE = {}, shown = 60;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const val = (v, k) => v.f[k] ? v.f[k][0] : "";
+/* Seat count for the list and sorting: the first number in the sourced text, the same rule the loader uses for the size band.
+   The full text ("80 to 100", "220 in-the-round; 170 thrust") stays in the venue details. */
+const seats = v => { const m = String(val(v, "capacity_seats")).match(/\d[\d,]*/); return m ? parseInt(m[0].replace(/,/g, ""), 10) : null; };
+const seatsVary = v => { const s = String(val(v, "capacity_seats")).trim(); return !!s && !/^\d[\d,]*$/.test(s); };
+const today = new Date().toISOString().slice(0, 10);
+const yes = s => /^\s*yes/i.test(s || "");
+
+function fmtDate(d) {
+  if (!d) return "";
+  const t = new Date(d + "T12:00:00");
+  return isNaN(t) ? d : t.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+function daysTo(d) { return Math.round((new Date(d + "T12:00:00") - new Date(today + "T12:00:00")) / 86400000); }
+
+function renderValue(k, raw) {
+  let v = raw;
+  if (typeof v === "string" && v.trim().startsWith("[")) { try { v = JSON.parse(v); } catch (e) {} }
+  if (Array.isArray(v)) return "<ul style='margin:0;padding-left:18px'>" + v.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>";
+  const s = String(v);
+  if (/^https?:\/\//.test(s)) return `<a href="${esc(s)}" target="_blank" rel="noopener">${esc(s.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a>`;
+  if (/^email/.test(k) && /@/.test(s)) return `<span class="sel">${esc(s)}</span><button class="copy" type="button" data-copy="${esc(s)}">Copy</button>`;
+  if (k === "instagram" && /^@?[\w.]+$/.test(s)) return `<a href="https://www.instagram.com/${esc(s.replace("@", ""))}/" target="_blank" rel="noopener">${esc(s)}</a>`;
+  return esc(s);
+}
+
+function haystack(v) {
+  return [v.name, v.notes, ...Object.values(v.f).map(x => x[0])].join(" ").toLowerCase();
+}
+
+function filters() {
+  return { q: $("q").value.trim().toLowerCase(), size: $("size").value, type: $("type").value, borough: $("borough").value,
+    ring: $("ring").value, status: $("status").value, hire: $("hire").checked, tech: $("tech").checked,
+    email: $("email").checked, calls: $("calls").checked, short: $("short").checked, noted: $("noted").checked, sort: $("sort").value };
+}
+
+function matches(v, F) {
+  if (F.status && v.status !== F.status) return false;
+  if (F.ring && String(v.ring) !== F.ring) return false;
+  if (F.type && v.type !== F.type) return false;
+  if (F.borough && val(v, "borough") !== F.borough) return false;
+  if (F.size === "none" ? v.size : (F.size && v.size !== F.size)) return false;
+  if (F.hire && !yes(val(v, "hire_available"))) return false;
+  if (F.tech && !TECH.some(k => v.f[k])) return false;
+  if (F.email && !["email_general", "email_hire", "email_programming"].some(k => v.f[k])) return false;
+  if (F.calls && !(CALLS_BY_VENUE[v.id] || []).some(c => !c.deadline || c.deadline >= today)) return false;
+  if (F.short && !TEAM.short[v.id]) return false;
+  if (F.noted && !(TEAM.notesBy[v.id] || []).length) return false;
+  if (F.q) { const words = F.q.split(/\s+/); if (!words.every(w => v._h.includes(w))) return false; }
+  return true;
+}
+
+function renderList(resetCount) {
+  if (resetCount) shown = 60;
+  const F = filters();
+  saveFilters(F);
+  let rows = VENUES.filter(v => matches(v, F));
+  const byName = (a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" });
+  if (F.sort === "seats-asc") rows.sort((a, b) => (seats(a) ?? 1e9) - (seats(b) ?? 1e9) || byName(a, b));
+  else if (F.sort === "seats-desc") rows.sort((a, b) => (seats(b) ?? -1) - (seats(a) ?? -1) || byName(a, b));
+  else if (F.sort === "borough") rows.sort((a, b) => (val(a, "borough") || "~").localeCompare(val(b, "borough") || "~") || byName(a, b));
+  else rows.sort(byName);
+  $("count").textContent = rows.length === 1 ? "1 venue" : rows.length.toLocaleString("en-GB") + " venues";
+  const list = $("list");
+  if (!rows.length) { list.innerHTML = `<p class="empty">No venue matches these filters. Clear a filter or search for fewer words.</p>`; $("more").hidden = true; return; }
+  list.innerHTML = rows.slice(0, shown).map(v => {
+    const n = seats(v), b = val(v, "borough");
+    const live = (CALLS_BY_VENUE[v.id] || []).filter(c => !c.deadline || c.deadline >= today).length;
+    const flags = [];
+    if (TEAM.short[v.id]) flags.push(`<span class="chip star">Shortlist</span>`);
+    const nn = (TEAM.notesBy[v.id] || []).length;
+    if (nn) flags.push(`<span class="chip">${nn} ${nn === 1 ? "note" : "notes"}</span>`);
+    if (v.status !== "open") flags.push(`<span class="chip ${v.status === "closed" ? "closed" : "warn"}">${esc(STATUS_NAMES[v.status])}</span>`);
+    if (yes(val(v, "hire_available"))) flags.push(`<span class="chip hire">Hire</span>`);
+    if (TECH.some(k => v.f[k])) flags.push(`<span class="chip tech">Tech</span>`);
+    if (live) flags.push(`<span class="chip call">Call</span>`);
+    return `<button class="row" type="button" data-id="${esc(v.id)}">
+      <span style="min-width:0"><span class="name">${esc(v.name)}</span>
+        <span class="sub"><span>${esc(TYPE_NAMES[v.type] || v.type)}</span>${b ? `<span>${esc(b)}</span>` : ""}${val(v, "nearest_station") ? `<span>${esc(String(val(v, "nearest_station")).split(/[,(;]/)[0])}</span>` : ""}</span></span>
+      <span class="seats" title="${esc(val(v, "capacity_seats") || "Seat count not known")}">${n ?? "?"}<small>${v.size ? esc(SIZE_NAMES[v.size]) : "seats"}${seatsVary(v) ? ", varies" : ""}</small></span>
+      <span class="flags">${flags.join("")}</span></button>`;
+  }).join("");
+  $("more").hidden = rows.length <= shown;
+  $("more").textContent = `Show more (${(rows.length - shown).toLocaleString("en-GB")} left)`;
+}
+
+function openVenue(id) {
+  const v = BYID[id]; if (!v) return;
+  const n = seats(v);
+  const chips = [`<span class="chip">Ring ${v.ring}</span>`, `<span class="chip">${esc(TYPE_NAMES[v.type] || v.type)}</span>`,
+    `<span class="chip ${v.status === "open" ? "hire" : v.status === "closed" ? "closed" : "warn"}">${esc(STATUS_NAMES[v.status])}</span>`];
+  if (n) chips.push(`<span class="chip">${n} seats${v.size ? ", " + SIZE_NAMES[v.size].toLowerCase() : ""}${seatsVary(v) ? ", varies" : ""}</span>`);
+  let html = `<button class="close" type="button" id="close">Close</button><p class="kicker">Venue</p><h2 id="sheet-title">${esc(v.name)}</h2><div class="meta">${chips.join("")}</div>`;
+  html += `<h3>Team</h3><div class="team" id="team"></div>`;
+  const calls = CALLS_BY_VENUE[v.id] || [];
+  if (calls.length) {
+    html += `<h3>Open calls</h3>` + calls.map(c => `<div class="fact"><dt>${c.deadline ? "Closes " + esc(fmtDate(c.deadline)) : "No deadline given"}</dt><dd><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a>${c.deadline && c.deadline < today ? ' <span class="chip closed">Closed</span>' : ""}</dd></div>`).join("");
+  }
+  for (const [title, keys] of GROUPS) {
+    const have = keys.filter(k => v.f[k]);
+    if (!have.length) { html += `<h3>${esc(title)}</h3><p class="missing">Nothing published that we could find.</p>`; continue; }
+    html += `<h3>${esc(title)}</h3><dl style="margin:0">` + have.map(k => {
+      const [value, src, checked, conf] = v.f[k];
+      return `<div class="fact"><dt>${esc(LABELS[k] || k)}</dt><dd>${renderValue(k, value)}
+        <span class="src">${conf === "low" ? '<span class="low">Low confidence. </span>' : ""}Checked ${esc(fmtDate(checked))} · <a href="${esc(src)}" target="_blank" rel="noopener">source</a></span></dd></div>`;
+    }).join("") + `</dl>`;
+  }
+  if (v.notes) html += `<h3>Research notes</h3><div class="notes">${esc(v.notes)}</div>`;
+  $("sheet").innerHTML = html;
+  OPEN_ID = v.id; renderTeam();
+  $("sheet").hidden = false; $("scrim").hidden = false; $("sheet").scrollTop = 0;
+  $("close").focus();
+  $("close").onclick = closeVenue;
+}
+function closeVenue() { $("sheet").hidden = true; $("scrim").hidden = true; OPEN_ID = null; }
+
+/* ---------- Team layer: shortlist and notes from the team Google Sheet ---------- */
+/* Fill in SHEET after the sheet exists. id: the long code in the sheet's address.
+   The site reads the tabs only when the sheet is shared as "Anyone with the link: Viewer". */
+const SHEET = {
+  id: "",
+  editUrl: "",
+  notesTab: "Notes",
+  shortlistTab: "Shortlist"
+};
+const TEAM = { state: "loading", short: {}, notes: [], notesBy: {} };
+let OPEN_ID = null;
+
+function parseCSV(text) {
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
+    else if (c !== "\r") cell += c;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  if (!rows.length) return [];
+  const head = rows[0].map(h => h.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, ""));
+  return rows.slice(1).filter(r => r.some(x => x.trim())).map(r => Object.fromEntries(head.map((h, i) => [h, (r[i] || "").trim()])));
+}
+function venueIdFor(row) {
+  const id = (row.venue_id || "").toLowerCase();
+  if (id && BYID[id]) return id;
+  const name = (row.venue || row.venue_name || "").toLowerCase();
+  if (!name) return null;
+  const hit = VENUES.find(v => v.name.toLowerCase() === name);
+  return hit ? hit.id : null;
+}
+function sheetCSV(tab) {
+  return fetch(`https://docs.google.com/spreadsheets/d/${encodeURIComponent(SHEET.id)}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tab)}`)
+    .then(r => { if (!r.ok) throw new Error("http " + r.status); return r.text(); })
+    .then(t => { if (/^\s*</.test(t)) throw new Error("not shared"); return parseCSV(t); });
+}
+function teamStatus() {
+  const n = TEAM.notes.length, s = Object.keys(TEAM.short).length;
+  const t = { loading: "Loading team notes…", none: "", error: "Team notes could not be read. Check the team sheet is shared as “Anyone with the link: Viewer”." }[TEAM.state];
+  const bar = $("teambar");
+  if (TEAM.state === "none") { bar.hidden = !SHEET.editUrl; bar.innerHTML = SHEET.editUrl ? `Team notes live in the <a href="${esc(SHEET.editUrl)}" target="_blank" rel="noopener">team sheet</a>.` : ""; return; }
+  bar.hidden = false;
+  if (t !== undefined) { bar.textContent = t; return; }
+  bar.innerHTML = `Team: ${s} on the shortlist, ${n} ${n === 1 ? "note" : "notes"}.` + (SHEET.editUrl ? ` <a href="${esc(SHEET.editUrl)}" target="_blank" rel="noopener">Open the team sheet</a>` : "");
+}
+function renderTeam() {
+  const box = $("team"); if (!box || !OPEN_ID) return;
+  const v = BYID[OPEN_ID];
+  const copyRow = `<p class="hint">Venue ID for the sheet: <span class="sel">${esc(v.id)}</span><button class="copy" type="button" data-copy="${esc(v.id)}">Copy</button></p>`;
+  const edit = SHEET.editUrl ? `<a class="btn on" href="${esc(SHEET.editUrl)}" target="_blank" rel="noopener">Add a note in the team sheet</a>` : "";
+  if (TEAM.state !== "live") {
+    box.innerHTML = `<p class="hint">${TEAM.state === "error" ? esc($("teambar").textContent) : "Notes and the shortlist are kept in the team Google Sheet."}</p><div class="row2">${copyRow}${edit}</div>`;
+    return;
+  }
+  const notes = TEAM.notesBy[v.id] || [], sl = TEAM.short[v.id];
+  let h = `<div class="team-head"><p>${sl ? `On the shortlist${sl.added_by ? ", added by " + esc(sl.added_by) : ""}${sl.date ? " on " + esc(sl.date) : ""}.` : "Not on the team shortlist."}</p></div>`;
+  h += notes.length ? notes.map(n => `<div class="note"><div class="who"><span>${esc(n.author || "A teammate")}${n.date ? ", " + esc(n.date) : ""}</span></div><div class="txt">${esc(n.note || n.text || "")}</div></div>`).join("")
+    : `<p class="hint">No team notes yet.</p>`;
+  h += `<div class="row2">${copyRow}${edit}</div>`;
+  box.innerHTML = h;
+}
+function teamChanged() { teamStatus(); if (VENUES.length) renderList(false); renderTeam(); }
+function startTeam() {
+  if (!SHEET.id) { TEAM.state = "none"; teamChanged(); return; }
+  Promise.all([sheetCSV(SHEET.notesTab), sheetCSV(SHEET.shortlistTab)]).then(([notes, short]) => {
+    TEAM.notes = []; TEAM.notesBy = {}; TEAM.short = {};
+    for (const r of notes) { const id = venueIdFor(r); if (id && (r.note || r.text)) { TEAM.notes.push(r); (TEAM.notesBy[id] ||= []).push(r); } }
+    for (const k in TEAM.notesBy) TEAM.notesBy[k].reverse();
+    for (const r of short) { const id = venueIdFor(r); if (id) TEAM.short[id] = r; }
+    TEAM.state = "live"; teamChanged();
+  }).catch(() => { TEAM.state = "error"; teamChanged(); });
+}
+
+function renderCalls() {
+  const past = $("showpast").checked;
+  const rows = CALLS.filter(c => past || !c.deadline || c.deadline >= today);
+  const live = CALLS.filter(c => !c.deadline || c.deadline >= today).length;
+  $("calls-count").textContent = `${live} open ${live === 1 ? "call" : "calls"}, soonest deadline first`;
+  $("calllist").innerHTML = rows.length ? rows.map(c => {
+    const d = c.deadline ? daysTo(c.deadline) : null;
+    let when = c.deadline ? `<b>${esc(fmtDate(c.deadline).replace(/ \d{4}$/, ""))}</b>${d < 0 ? "Closed" : d === 0 ? "Closes today" : d === 1 ? "Closes tomorrow" : "In " + d + " days"}` : `<b>Rolling</b>No deadline given`;
+    const urgent = d !== null && d >= 0 && d <= 7;
+    return `<div class="call ${d !== null && d < 0 ? "past" : ""}"><div class="when">${when}${urgent ? ' <span class="chip call">Soon</span>' : ""}</div>
+      <div style="min-width:0"><div class="t"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a></div>
+      <div class="v">${c.venue ? `<button type="button" data-id="${esc(c.venue_id)}">${esc(c.venue)}</button>` : "Not tied to one venue"}${c.kind && c.kind !== "other" ? " · " + esc(c.kind) : ""} · last seen ${esc(fmtDate(c.last_seen))}</div></div></div>`;
+  }).join("") : `<p class="empty">No open calls right now. Tick "Show closed calls" to see past ones.</p>`;
+}
+
+function route() {
+  const calls = location.hash === "#calls";
+  $("view-venues").hidden = calls; $("view-calls").hidden = !calls;
+  $("tab-venues").toggleAttribute("aria-current", !calls); $("tab-calls").toggleAttribute("aria-current", calls);
+  if (!calls) $("tab-venues").setAttribute("aria-current", "page"); else $("tab-calls").setAttribute("aria-current", "page");
+}
+
+const FKEYS = ["q", "size", "type", "borough", "ring", "status", "hire", "tech", "email", "calls", "short", "noted", "sort"];
+function saveFilters(F) { try { localStorage.setItem("lsf-filters", JSON.stringify(F)); } catch (e) {} }
+function loadFilters() {
+  try { const F = JSON.parse(localStorage.getItem("lsf-filters") || "null"); if (!F) return;
+    for (const k of FKEYS) { const el = $(k); if (!el || F[k] === undefined) continue; if (el.type === "checkbox") el.checked = !!F[k]; else el.value = F[k]; }
+  } catch (e) {}
+}
+
+document.addEventListener("click", e => {
+  const copy = e.target.closest("[data-copy]");
+  if (copy) { e.stopPropagation(); const t = copy.dataset.copy;
+    const done = () => { copy.textContent = "Copied"; setTimeout(() => copy.textContent = "Copy", 1400); };
+    try { navigator.clipboard.writeText(t).then(done, () => selectText(copy)); } catch (err) { selectText(copy); } return; }
+  const r = e.target.closest("[data-id]"); if (r) openVenue(r.dataset.id);
+});
+function selectText(btn) { const s = btn.previousElementSibling; const rg = document.createRange(); rg.selectNodeContents(s); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg); }
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet").hidden) closeVenue(); });
+$("scrim").onclick = closeVenue;
+$("more").onclick = () => { shown += 60; renderList(false); };
+$("reset").onclick = () => { $("q").value = ""; ["size", "type", "borough", "ring"].forEach(k => $(k).value = ""); $("status").value = "open";
+  ["hire", "tech", "email", "calls", "short", "noted"].forEach(k => $(k).checked = false); renderList(true); };
+for (const k of FKEYS) { const el = $(k); el.addEventListener(el.type === "search" ? "input" : "change", () => renderList(true)); }
+$("showpast").onchange = renderCalls;
+addEventListener("hashchange", route);
+
+Promise.all([fetch("venues.json").then(r => r.json()), fetch("calls.json").then(r => r.json()), fetch("meta.json").then(r => r.json()).catch(() => null)])
+.then(([venues, calls, meta]) => {
+  VENUES = venues; CALLS = calls;
+  for (const v of VENUES) { v._h = haystack(v); BYID[v.id] = v; }
+  for (const c of CALLS) if (c.venue_id) (CALLS_BY_VENUE[c.venue_id] ||= []).push(c);
+  const types = [...new Set(VENUES.map(v => v.type))].sort((a, b) => (TYPE_NAMES[a] || a).localeCompare(TYPE_NAMES[b] || b));
+  $("type").insertAdjacentHTML("beforeend", types.map(t => `<option value="${esc(t)}">${esc(TYPE_NAMES[t] || t)}</option>`).join(""));
+  const bc = {}; VENUES.forEach(v => { const b = val(v, "borough"); if (b) bc[b] = (bc[b] || 0) + 1; });
+  $("borough").insertAdjacentHTML("beforeend", Object.keys(bc).sort().map(b => `<option value="${esc(b)}">${esc(b)} (${bc[b]})</option>`).join(""));
+  const open = VENUES.filter(v => v.status === "open").length;
+  const live = CALLS.filter(c => !c.deadline || c.deadline >= today).length;
+  const facts = VENUES.reduce((s, v) => s + Object.keys(v.f).length, 0);
+  $("stats").innerHTML = [[VENUES.length, "venues"], [open, "open now"], [facts, "sourced facts"], [live, "open calls"]]
+    .map(([n, l]) => `<div class="stat"><b>${n.toLocaleString("en-GB")}</b><small>${l}</small></div>`).join("");
+  $("c-calls").textContent = live; $("c-venues").textContent = VENUES.length;
+  if (meta) $("exported").textContent = ` Data exported ${fmtDate(meta.exported)}.`;
+  loadFilters(); route(); renderList(true); renderCalls(); teamStatus();
+})
+.catch(() => { $("count").textContent = "The venue data did not load. Reload the page to try again."; });
+startTeam();
+</script>
+</body></html>
