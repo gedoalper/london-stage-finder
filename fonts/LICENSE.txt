@@ -1,0 +1,7 @@
+Fonts in this folder are published under the SIL Open Font License, Version 1.1.
+Full licence text: https://openfontlicense.org/open-font-license-official-text/
+
+Anton-Regular.woff2: Anton, Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont).
+LibreFranklin-VF.woff2, LibreFranklin-Italic-VF.woff2: Libre Franklin, Copyright 2015 The Libre Franklin Project Authors (https://github.com/impallari/Libre-Franklin).
+
+Latin subsets as served by Google Fonts, fetched 2026-11-26. Unmodified.
