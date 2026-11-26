@@ -279,8 +279,8 @@ function matches(v, F) {
   if (F.tech && !TECH.some(k => v.f[k])) return false;
   if (F.email && !["email_general", "email_hire", "email_programming"].some(k => v.f[k])) return false;
   if (F.calls && !(CALLS_BY_VENUE[v.id] || []).some(c => !c.deadline || c.deadline >= today)) return false;
-  if (F.short && !TEAM.short[v.id]) return false;
-  if (F.noted && !(TEAM.notesBy[v.id] || []).length) return false;
+  if (F.short && TEAM.state !== "none" && !TEAM.short[v.id]) return false;
+  if (F.noted && TEAM.state !== "none" && !(TEAM.notesBy[v.id] || []).length) return false;
   if (F.q) { const words = F.q.split(/\s+/); if (!words.every(w => v._h.includes(w))) return false; }
   return true;
 }
@@ -416,7 +416,11 @@ function renderTeam() {
 }
 function teamChanged() { teamStatus(); if (VENUES.length) renderList(false); renderTeam(); }
 function startTeam() {
-  if (!SHEET.id) { TEAM.state = "none"; teamChanged(); return; }
+  if (!SHEET.id) {
+    /* Notes stay private in the sheet: the site cannot read them, so hide the two team filters. */
+    for (const k of ["short", "noted"]) { const el = $(k); el.checked = false; el.closest("label").hidden = true; }
+    TEAM.state = "none"; teamChanged(); return;
+  }
   Promise.all([sheetCSV(SHEET.notesTab), sheetCSV(SHEET.shortlistTab)]).then(([notes, short]) => {
     TEAM.notes = []; TEAM.notesBy = {}; TEAM.short = {};
     for (const r of notes) { const id = venueIdFor(r); if (id && (r.note || r.text)) { TEAM.notes.push(r); (TEAM.notesBy[id] ||= []).push(r); } }
